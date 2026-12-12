@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from backend.ai_advisor import AIAdvisor
 from backend.database import TradeDatabase
+from backend.etoro_client import EtoroClient
 from backend.moomoo_client import MoomooPaperClient, TrdEnv, normalize_ticker, strip_market_prefix
 from backend.risk_manager import RiskManager
 from backtester.backtest_engine import BacktestEngine
@@ -64,6 +65,7 @@ class BotRuntime:
         self.settings = get_settings()
         self.db = TradeDatabase(self.settings.duckdb_path)
         self.moomoo = MoomooPaperClient(self.settings)
+        self.etoro = EtoroClient(self.settings)
         self.backtester = BacktestEngine(self.moomoo, self.settings)
         self.researcher = SocialResearchOrchestrator(self.settings)
         self.advisor = AIAdvisor(self.settings)
@@ -280,6 +282,28 @@ async def get_trade_history() -> dict[str, Any]:
         orders = await asyncio.to_thread(runtime.moomoo.get_order_history)
         runtime._history_cache = (now, orders)
     return {"orders": orders, "count": len(orders)}
+
+
+@app.get("/api/main-account")
+async def get_main_account_portfolio(refresh: bool = False) -> dict[str, Any]:
+    """Strictly READ-ONLY overview of invested amounts in main Moomoo accounts."""
+    now = time.time()
+    cached = getattr(runtime, "_main_account_cache", None)
+    if not refresh and cached is not None and now - cached[0] < 30.0:
+        return cached[1]
+    data = await asyncio.to_thread(runtime.moomoo.get_main_accounts_summary)
+    runtime._main_account_cache = (now, data)  # type: ignore[attr-defined]
+    return data
+
+
+@app.get("/api/etoro/portfolio")
+async def get_etoro_portfolio() -> dict[str, Any]:
+    """Fetch eToro Demo and Real (read-only) portfolios."""
+    demo, real = await asyncio.gather(
+        asyncio.to_thread(runtime.etoro.get_portfolio, True),
+        asyncio.to_thread(runtime.etoro.get_portfolio, False),
+    )
+    return {"demo": demo, "real": real}
 
 
 @app.post("/api/positions/close-all")

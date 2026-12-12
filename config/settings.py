@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     moomoo_cli_bin: str = Field(default="~/.moomoo/bin/moomoo")
     moomoo_sim_account_id: str = Field(default="5829916")
 
+    # eToro Public API (Demo + Read-Only Real)
+    etoro_api_key: str = Field(default="")
+    etoro_user_key: str = Field(default="")
+
     # LLM / AI Advisor
     llm_provider: Literal["openai", "gemini", "local_quant"] = Field(default="openai")
     openai_api_key: str = Field(default="")

@@ -135,3 +135,86 @@ export interface TradingViewTechnicals {
   moving_averages_summary: TechnicalSummary;
   overall_summary: TechnicalSummary;
 }
+
+export interface MainAccountItem {
+  account_id: string;
+  acc_type: string;
+  security_firm: string;
+  card_number: string;
+  currency: string;
+  total_assets: number;
+  market_val: number;
+  funds_assets: number;
+  securities_assets: number;
+  cash: number;
+  us_cash: number;
+  sg_cash: number;
+  hk_cash: number;
+  buying_power: number;
+  unrealized_pl: number;
+  realized_pl: number;
+  positions: Array<Record<string, unknown>>;
+  error?: string | null;
+}
+
+export interface MainAccountSummary {
+  connected: boolean;
+  read_only: boolean;
+  accounts: MainAccountItem[];
+  totals: {
+    total_assets?: number;
+    market_val?: number;
+    funds_assets?: number;
+    securities_assets?: number;
+    cash?: number;
+    unrealized_pl?: number;
+    realized_pl?: number;
+  };
+  error?: string;
+}
+
+export interface EtoroPosition {
+  position_id: number;
+  instrument_id: number;
+  name: string;
+  symbol: string;
+  side: string;
+  amount: number;
+  units: number;
+  open_rate: number;
+  current_price: number;
+  current_value: number;
+  pnl_usd: number;
+  pnl_pct: number;
+  leverage: number;
+  open_date: string;
+}
+
+export interface EtoroByStock {
+  symbol: string;
+  name: string;
+  invested: number;
+  current_value: number;
+  pnl_usd: number;
+  pnl_pct: number;
+}
+
+export interface EtoroAccountView {
+  connected: boolean;
+  env: string;
+  credit?: number;
+  total_invested?: number;
+  total_current_value?: number;
+  total_pnl?: number;
+  total_pnl_pct?: number;
+  total_equity_est?: number;
+  position_count?: number;
+  positions?: EtoroPosition[];
+  by_stock?: EtoroByStock[];
+  error?: string;
+}
+
+export interface EtoroPortfolioResponse {
+  demo: EtoroAccountView;
+  real: EtoroAccountView;
+}

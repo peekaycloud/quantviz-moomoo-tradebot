@@ -895,6 +895,102 @@ class MoomooPaperClient:
             return {"order_id": str(order_id), "status": "CANCELLED", "trd_env": "SIMULATE"}
         return {"order_id": order_id, "status": "CANCELLED_SIM", "trd_env": "SIMULATE"}
 
+    def get_main_accounts_summary(self) -> dict[str, Any]:
+        """Strictly READ-ONLY query of main Moomoo accounts' invested amounts & funds.
+
+        Never places, modifies, or cancels any orders on main accounts.
+        """
+        if not Path(self.cli_bin).exists():
+            return {"connected": False, "read_only": True, "accounts": [], "totals": {}, "error": "Moomoo CLI not found"}
+
+        import concurrent.futures
+
+        try:
+            raw_accounts = self._run_moomoo_cli(["account", "list"], timeout=20.0)
+        except Exception as exc:
+            return {"connected": False, "read_only": True, "accounts": [], "totals": {}, "error": str(exc)}
+
+        if not isinstance(raw_accounts, list):
+            return {"connected": False, "read_only": True, "accounts": [], "totals": {}, "error": "Unexpected account list format"}
+
+        def _fetch_one(acc: dict[str, Any]) -> dict[str, Any]:
+            acc_id = str(acc.get("account_id", ""))
+            entry: dict[str, Any] = {
+                "account_id": acc_id,
+                "acc_type": str(acc.get("acc_type", "")),
+                "security_firm": str(acc.get("security_firm", "")),
+                "card_number": str(acc.get("account_card_number", "")),
+                "currency": "USD",
+                "total_assets": 0.0,
+                "market_val": 0.0,
+                "funds_assets": 0.0,
+                "securities_assets": 0.0,
+                "cash": 0.0,
+                "us_cash": 0.0,
+                "sg_cash": 0.0,
+                "hk_cash": 0.0,
+                "buying_power": 0.0,
+                "unrealized_pl": 0.0,
+                "realized_pl": 0.0,
+                "positions": [],
+                "error": None,
+            }
+            try:
+                f = self._run_moomoo_cli(["account", "funds", "--account", acc_id], timeout=25.0)
+                if isinstance(f, dict):
+                    entry.update(
+                        {
+                            "currency": str(f.get("currency", "USD")),
+                            "total_assets": round(float(f.get("total_assets", 0.0) or 0.0), 2),
+                            "market_val": round(float(f.get("market_val", 0.0) or 0.0), 2),
+                            "funds_assets": round(float(f.get("funds_assets", 0.0) or 0.0), 2),
+                            "securities_assets": round(float(f.get("securities_assets", 0.0) or 0.0), 2),
+                            "cash": round(float(f.get("cash", 0.0) or 0.0), 2),
+                            "us_cash": round(float(f.get("us_cash", 0.0) or 0.0), 2),
+                            "sg_cash": round(float(f.get("sg_cash", 0.0) or 0.0), 2),
+                            "hk_cash": round(float(f.get("hk_cash", 0.0) or 0.0), 2),
+                            "buying_power": round(float(f.get("power", 0.0) or 0.0), 2),
+                            "unrealized_pl": round(float(f.get("unrealized_pl", 0.0) or 0.0), 2),
+                            "realized_pl": round(float(f.get("realized_pl", 0.0) or 0.0), 2),
+                        }
+                    )
+                    # Only query stock positions if securities_assets or long/short MV is non-zero
+                    has_sec = (
+                        float(f.get("securities_assets", 0.0) or 0.0) != 0
+                        or float(f.get("long_mv", 0.0) or 0.0) != 0
+                        or float(f.get("short_mv", 0.0) or 0.0) != 0
+                    )
+                    if has_sec:
+                        try:
+                            pos = self._run_moomoo_cli(["position", "--account", acc_id], timeout=8.0)
+                            if isinstance(pos, list):
+                                entry["positions"] = pos
+                        except Exception:
+                            pass
+            except Exception as exc:
+                entry["error"] = str(exc)
+            return entry
+
+        # Query primary multi-market account(s) first (avoids 500/timeouts on single-market sub-accounts)
+        primary_accounts = [a for a in raw_accounts if len(a.get("enable_market") or []) > 1] or raw_accounts[:1]
+        accounts = [_fetch_one(acc) for acc in primary_accounts]
+
+        totals = {
+            "total_assets": round(sum(a["total_assets"] for a in accounts), 2),
+            "market_val": round(sum(a["market_val"] for a in accounts), 2),
+            "funds_assets": round(sum(a["funds_assets"] for a in accounts), 2),
+            "securities_assets": round(sum(a["securities_assets"] for a in accounts), 2),
+            "cash": round(sum(a["cash"] for a in accounts), 2),
+            "unrealized_pl": round(sum(a["unrealized_pl"] for a in accounts), 2),
+            "realized_pl": round(sum(a["realized_pl"] for a in accounts), 2),
+        }
+        return {
+            "connected": True,
+            "read_only": True,
+            "accounts": accounts,
+            "totals": totals,
+        }
+
     def fetch_historical_klines(
         self,
         ticker: str,

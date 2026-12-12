@@ -405,6 +405,16 @@ export default async function handler(req, res) {
       return res.status(200).json(await getPortfolioPayload());
     }
 
+    if (path === '/api/main-account') {
+      return res.status(200).json({
+        connected: false,
+        read_only: true,
+        accounts: [],
+        totals: {},
+        error: 'Main account balances require the local Mac backend (MOOMOO_CLI_SIMULATE / ~/.moomoo OAuth).',
+      });
+    }
+
     if (path === '/api/recommendations') {
       return res.status(200).json({ recommendations: state.recommendations });
     }
