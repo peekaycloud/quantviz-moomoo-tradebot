@@ -259,8 +259,13 @@ class SocialResearchOrchestrator:
                 title = str(r.get("title", "")).strip()
                 body = str(r.get("body", "")).strip()
                 url = str(r.get("href", "")).strip()
-                blob = f"{title} {body}".lower()
-                if (not title and not body) or (sym.lower() not in blob and company.lower() not in blob):
+                blob = f"{title} {body}"
+                has_ticker = bool(re.search(rf"\b{re.escape(sym)}\b", blob, re.IGNORECASE)) or company.lower() in blob.lower()
+                has_finance = any(
+                    kw in blob.lower()
+                    for kw in ("stock", "share", "earnings", "nasdaq", "nyse", "market", "price", "trading", "bull", "bear", "ai", "chip", "gpu", "etf")
+                )
+                if (not title and not body) or not has_ticker or not has_finance:
                     continue
                 items.append(
                     SocialItem(
@@ -295,7 +300,8 @@ class SocialResearchOrchestrator:
                 url = str(r.get("href", "")).strip()
                 if not body and url:
                     body = await self._extract_og_meta(url)
-                if not title and not body:
+                blob = f"{title} {body}"
+                if (not title and not body) or (company.lower() not in blob.lower() and not re.search(rf"\b{re.escape(sym)}\b", blob, re.IGNORECASE)):
                     continue
                 items.append(
                     SocialItem(

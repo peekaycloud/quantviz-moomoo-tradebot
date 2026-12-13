@@ -201,13 +201,19 @@ class BacktestEngine:
         gross_loss = sum(losses)
         profit_factor = (gross_profit / gross_loss) if gross_loss > 1e-9 else (2.0 if gross_profit > 0 else 0.0)
 
-        # Align benchmark equity curve
+        # Align benchmark equity curve to the exact strategy start date
         bench_map: dict[str, float] = {}
         if not bench_df.empty:
             bench_df = bench_df.copy()
-            bench_df["date_str"] = pd.to_datetime(bench_df["date"]).dt.date.astype(str)
-            first_bench = float(bench_df.iloc[0]["close"]) or 1.0
-            for _, brow in bench_df.iterrows():
+            bench_df["date_dt"] = pd.to_datetime(bench_df["date"])
+            start_dt = pd.to_datetime(dates[0])
+            bench_sub = bench_df[bench_df["date_dt"] >= start_dt]
+            if bench_sub.empty:
+                bench_sub = bench_df
+            bench_sub = bench_sub.copy()
+            bench_sub["date_str"] = bench_sub["date_dt"].dt.date.astype(str)
+            first_bench = float(bench_sub.iloc[0]["close"]) or 1.0
+            for _, brow in bench_sub.iterrows():
                 bench_map[str(brow["date_str"])] = initial_capital * (float(brow["close"]) / first_bench)
 
         curve: list[dict[str, Any]] = []

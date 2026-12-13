@@ -437,10 +437,23 @@ async def get_tradingview_technicals(ticker: str, timeframe: str = "1D") -> dict
     )
     live_px = float(live_quotes[0]["price"]) if live_quotes and float(live_quotes[0].get("price", 0.0)) > 0 else None
     tv = compute_tradingview_technicals(ohlcv, live_price=live_px, timeframe=tf)
+    chart_bars: list[dict[str, Any]] = []
+    if not ohlcv.empty:
+        tail = ohlcv.tail(60).copy()
+        tail["ema20"] = tail["close"].ewm(span=20, adjust=False).mean()
+        for _, row in tail.iterrows():
+            chart_bars.append(
+                {
+                    "date": str(row["date"])[:10],
+                    "close": round(float(row["close"]), 2),
+                    "ema20": round(float(row["ema20"]), 2),
+                }
+            )
     return {
         "ticker": code,
         "symbol": strip_market_prefix(code),
         "quote": live_quotes[0] if live_quotes else None,
+        "chart": chart_bars,
         **tv,
     }
 

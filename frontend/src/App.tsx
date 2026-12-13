@@ -152,6 +152,9 @@ export default function App() {
   const [techTimeframe, setTechTimeframe] = useState<'1H' | '1D' | '1W'>('1D');
   const [technicalsData, setTechnicalsData] = useState<TradingViewTechnicals | null>(null);
   const [socialFilter, setSocialFilter] = useState('');
+  const [socialPlatformFilter, setSocialPlatformFilter] = useState<'ALL' | 'NEWS' | 'REDDIT' | 'SOCIAL'>('ALL');
+  const [recFilter, setRecFilter] = useState<'ALL' | 'BUY' | 'SELL' | 'HOLD'>('ALL');
+  const [recUniqueOnly, setRecUniqueOnly] = useState(true);
   const [btTicker, setBtTicker] = useState('US.NVDA');
   const [btStrategy, setBtStrategy] = useState('rsi_macd_momentum');
   const [btBenchmark, setBtBenchmark] = useState('US.SPY');
@@ -562,11 +565,28 @@ export default function App() {
 
   const filteredSocial = useMemo(() => {
     const q = socialFilter.trim().toUpperCase();
-    if (!q) return socialItems;
-    return socialItems.filter(
-      (it) => it.ticker.toUpperCase().includes(q) || it.platform.toUpperCase().includes(q)
-    );
-  }, [socialItems, socialFilter]);
+    return socialItems.filter((it) => {
+      if (socialPlatformFilter === 'NEWS' && !it.platform.startsWith('yahoo') && !it.platform.startsWith('seeking') && !it.platform.startsWith('google') && !it.platform.startsWith('sec')) return false;
+      if (socialPlatformFilter === 'REDDIT' && !it.platform.startsWith('reddit')) return false;
+      if (socialPlatformFilter === 'SOCIAL' && !['x_twitter', 'threads', 'linkedin', 'instagram'].includes(it.platform)) return false;
+      if (!q) return true;
+      return it.ticker.toUpperCase().includes(q) || it.platform.toUpperCase().includes(q) || it.title.toUpperCase().includes(q);
+    });
+  }, [socialItems, socialFilter, socialPlatformFilter]);
+
+  const filteredRecommendations = useMemo(() => {
+    const seen = new Set<string>();
+    return recommendations.filter((r) => {
+      if (recUniqueOnly) {
+        if (seen.has(r.ticker)) return false;
+        seen.add(r.ticker);
+      }
+      if (recFilter === 'BUY') return r.verdict.includes('BUY');
+      if (recFilter === 'SELL') return r.verdict.includes('SELL');
+      if (recFilter === 'HOLD') return r.verdict === 'HOLD';
+      return true;
+    });
+  }, [recommendations, recFilter, recUniqueOnly]);
 
   const openOrders = useMemo(
     () => orders.filter((o) => ['OPEN', 'SUBMITTED', 'SUBMITTED_MOOMOO_SIM', 'UNSUBMITTED'].includes(String(o.status).toUpperCase())),
@@ -577,40 +597,46 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#F7F6F3] text-[#111111] flex flex-col">
-      {/* Finviz-style Top Bar */}
-      <header className="border-b border-[#EAEAEA] bg-[#FFFFFF] px-4 py-2 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <span className="text-base font-bold tracking-tight text-[#346538] font-mono">
-            QUANTVIZ<span className="text-[#787774] font-normal">.SIM</span>
+      {/* Minimalist Top Bar */}
+      <header className="border-b border-[#EAEAEA] bg-[#FFFFFF] px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <span className="text-sm font-semibold tracking-tight text-[#111111] font-mono">
+            QUANT<span className="text-[#787774] font-normal">TERMINAL</span>
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded border border-[#C8DEC6] bg-[#EDF3EC] px-2 py-0.5 text-[11px] font-mono text-[#346538]">
-            <ShieldCheck className="w-3.5 h-3.5" /> TrdEnv.SIMULATE
+          <span className="inline-flex items-center gap-1 rounded border border-[#C8DEC6] bg-[#EDF3EC] px-2 py-0.5 text-[11px] font-medium text-[#346538]">
+            <ShieldCheck className="w-3 h-3" /> Paper Mode
           </span>
-          <span className="inline-flex items-center gap-1.5 rounded border border-[#EAEAEA] bg-[#FBFBFA] px-2 py-0.5 text-[11px] font-mono text-[#2F3437]">
-            <span className={`w-2 h-2 rounded-full ${wsConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-            {moomooMode}
+          <span className="inline-flex items-center gap-1.5 rounded border border-[#EAEAEA] bg-[#FBFBFA] px-2 py-0.5 text-[11px] text-[#2F3437]">
+            <span className={`w-1.5 h-1.5 rounded-full ${wsConnected ? 'bg-[#346538]' : 'bg-[#956400]'}`} />
+            {moomooMode === 'MOOMOO_CLI_SIMULATE'
+              ? 'Moomoo Live'
+              : moomooMode === 'VERCEL_CLOUD_SIM'
+              ? 'Cloud Sim'
+              : moomooMode === 'LOCAL_SIM_FALLBACK'
+              ? 'Local Sim'
+              : moomooMode}
           </span>
           {circuitBreaker && (
-            <span className="inline-flex items-center gap-1 rounded border border-rose-600 bg-rose-950 px-2 py-0.5 text-[11px] font-semibold text-rose-200">
-              <AlertTriangle className="w-3.5 h-3.5" /> CIRCUIT BREAKER (-2%)
+            <span className="inline-flex items-center gap-1 rounded border border-[#F2C7C9] bg-[#FDEBEC] px-2 py-0.5 text-[11px] font-semibold text-[#9F2F2D]">
+              <AlertTriangle className="w-3 h-3" /> Circuit Breaker (-2%)
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <div className="flex items-center bg-[#FBFBFA] border border-[#EAEAEA] rounded overflow-hidden">
             <input
               value={searchTicker}
               onChange={(e) => setSearchTicker(e.target.value.toUpperCase())}
-              placeholder="US.NVDA"
-              className="bg-transparent px-2.5 py-1 text-xs font-mono w-28 focus:outline-none"
+              placeholder="US.MU"
+              className="bg-transparent px-2 py-1 text-xs font-mono w-20 focus:outline-none"
             />
             <button
               onClick={() => runResearch(searchTicker)}
               disabled={busyAction !== null}
               className="bg-[#111111] hover:bg-[#333333] disabled:opacity-50 text-white px-2.5 py-1 text-xs font-medium flex items-center gap-1"
             >
-              <Search className="w-3.5 h-3.5" />
+              <Search className="w-3 h-3" />
               {busyAction === `research:${searchTicker}` ? 'Scanning...' : 'AI Scan'}
             </button>
           </div>
@@ -618,57 +644,60 @@ export default function App() {
           <button
             onClick={scanTopMovers}
             disabled={busyAction !== null}
-            className="bg-[#111111] hover:bg-[#333333] disabled:opacity-50 text-white px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap"
+            className="border border-[#EAEAEA] bg-[#FFFFFF] hover:bg-[#F7F6F3] disabled:opacity-50 text-[#111111] px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap"
           >
-            {busyAction === 'scan_movers' ? 'Scanning Movers...' : 'Scan Top 10 Movers'}
+            {busyAction === 'scan_movers' ? 'Scanning...' : 'Top 10 Movers'}
           </button>
 
           <button
             onClick={scanAllWatchlist}
             disabled={busyAction !== null}
-            className="bg-[#2F3437] hover:bg-[#111111] disabled:opacity-50 text-white px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap"
+            className="border border-[#EAEAEA] bg-[#FFFFFF] hover:bg-[#F7F6F3] disabled:opacity-50 text-[#111111] px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap"
           >
-            {busyAction === 'scan_all' ? 'Scanning All...' : 'Scan All Watchlist'}
+            {busyAction === 'scan_all' ? 'Scanning...' : 'Scan Watchlist'}
           </button>
 
-          <div className="flex rounded border border-[#EAEAEA] overflow-hidden text-[11px] font-mono">
-            {(['SEMI_AUTO', 'FULL_AUTO'] as const).map((m) => (
+          <div className="flex rounded border border-[#EAEAEA] overflow-hidden text-[11px]">
+            {([
+              { id: 'SEMI_AUTO', label: 'Manual' },
+              { id: 'FULL_AUTO', label: 'Auto' },
+            ] as const).map((m) => (
               <button
-                key={m}
-                onClick={() => toggleMode(m)}
-                className={`px-2.5 py-1 ${
-                  executionMode === m
-                    ? 'bg-[#111111] text-white font-semibold'
-                    : 'bg-[#FBFBFA] text-[#787774] hover:text-white'
+                key={m.id}
+                onClick={() => toggleMode(m.id)}
+                className={`px-2 py-1 ${
+                  executionMode === m.id
+                    ? 'bg-[#111111] text-white font-medium'
+                    : 'bg-[#FBFBFA] text-[#2F3437] hover:bg-[#EAEAEA]'
                 }`}
               >
-                {m}
+                {m.label}
               </button>
             ))}
           </div>
 
           <button
             onClick={fetchAll}
-            className="p-1.5 rounded border border-[#EAEAEA] bg-[#FBFBFA] hover:bg-[#F2F1EE] text-[#2F3437]"
-            title="Refresh all data"
+            className="p-1.5 rounded border border-[#EAEAEA] bg-[#FFFFFF] hover:bg-[#F7F6F3] text-[#2F3437]"
+            title="Refresh workspace"
           >
             <RefreshCw className="w-3.5 h-3.5" />
           </button>
         </div>
       </header>
 
-      {/* Live Scrolling Ticker Tape */}
+      {/* Live Scrolling Ticker Tape with Edge Fade */}
       <div className="border-b border-[#EAEAEA] bg-[#FBFBFA] px-3 py-1.5 flex items-center gap-3 overflow-hidden text-xs font-mono">
         <div className="shrink-0 flex items-center gap-1.5 pr-3 border-r border-[#EAEAEA]">
-          <span className={`w-2 h-2 rounded-full ${wsConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-          <span className="text-[11px] font-bold text-[#346538]">LIVE</span>
+          <span className={`w-1.5 h-1.5 rounded-full ${wsConnected ? 'bg-[#346538]' : 'bg-[#956400]'}`} />
+          <span className="text-[11px] font-semibold text-[#346538]">LIVE</span>
           {lastTickAt && <span className="text-[10px] text-[#787774]">{lastTickAt}</span>}
         </div>
-        <div className="overflow-hidden flex-1">
+        <div className="overflow-hidden flex-1 ticker-mask">
           <div className="ticker-marquee gap-6 whitespace-nowrap">
             {[...quotes, ...quotes].map((q, idx) => (
               <div key={`${q.ticker}-${idx}`} className="flex items-center gap-1.5">
-                <span className="font-bold text-[#111111]">{q.symbol}</span>
+                <span className="font-semibold text-[#111111]">{q.symbol}</span>
                 <span className="text-[#2F3437]">${q.price.toFixed(2)}</span>
                 <span className={q.change_pct >= 0 ? 'text-[#346538]' : 'text-[#9F2F2D]'}>
                   {q.change_pct >= 0 ? '+' : ''}
@@ -683,24 +712,24 @@ export default function App() {
         </div>
       </div>
 
-      {/* Finviz-style Navigation Tabs */}
+      {/* Navigation Tabs */}
       <nav className="border-b border-[#EAEAEA] bg-[#FFFFFF] px-4 flex items-center gap-1 overflow-x-auto">
         {[
-          { key: 'screener', label: 'Screener & Heatmap', icon: LayoutGrid },
-          { key: 'technicals', label: 'Technicals (TV)', icon: BarChart2 },
-          { key: 'portfolio', label: 'Paper Portfolio', icon: Wallet },
-          { key: 'main', label: 'Main Portfolio (Read-Only)', icon: Lock },
-          { key: 'advisor', label: `AI Decision Desk (${recommendations.length})`, icon: Brain },
-          { key: 'social', label: `Social & News (${socialItems.length})`, icon: Globe },
-          { key: 'backtest', label: 'Backtest Lab & Blotter', icon: FlaskConical },
+          { key: 'screener', label: 'Screener', icon: LayoutGrid },
+          { key: 'technicals', label: 'Technicals', icon: BarChart2 },
+          { key: 'portfolio', label: 'Paper', icon: Wallet },
+          { key: 'main', label: 'Main Portfolio', icon: Lock },
+          { key: 'advisor', label: `AI Desk (${filteredRecommendations.length})`, icon: Brain },
+          { key: 'social', label: `Feed (${socialItems.length})`, icon: Globe },
+          { key: 'backtest', label: 'Backtest', icon: FlaskConical },
         ].map(({ key, label, icon: Icon }) => (
           <button
             key={key}
             onClick={() => setTab(key as TabKey)}
-            className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 transition-colors whitespace-nowrap ${
+            className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-1 focus-visible:ring-[#111111] ${
               tab === key
-                ? 'border-[#111111] text-[#111111] bg-[#F7F6F3]'
-                : 'border-transparent text-[#787774] hover:text-[#2F3437]'
+                ? 'border-[#111111] text-[#111111] bg-[#F7F6F3]/60'
+                : 'border-transparent text-[#787774] hover:text-[#111111]'
             }`}
           >
             <Icon className="w-3.5 h-3.5" />
@@ -748,57 +777,71 @@ export default function App() {
       )}
 
       <main className="flex-1 p-4 space-y-4 max-w-[1600px] w-full mx-auto">
-        {/* TAB 1: FINVIZ SCREENER & HEATMAP */}
+        {/* TAB 1: SCREENER & HEATMAP */}
         {tab === 'screener' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <section className="lg:col-span-5 border border-[#EAEAEA] rounded bg-[#FFFFFF] p-3">
-              <div className="flex items-center justify-between mb-2">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#2F3437]">
-                  Watchlist Market Heatmap
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            <section className="lg:col-span-5 border border-[#EAEAEA] rounded-lg bg-[#FFFFFF] p-4">
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="text-xs font-medium uppercase tracking-wider text-[#787774]">
+                  Watchlist Heatmap
                 </h2>
-                <span className="text-[11px] text-[#787774] font-mono">24h % Change</span>
+                <span className="text-[11px] text-[#787774] font-mono">24h Chg %</span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                {quotes.map((q) => (
-                  <button
-                    key={q.ticker}
-                    onClick={() => runResearch(q.ticker)}
-                    className={`border rounded p-2.5 text-left transition-transform hover:scale-[1.02] ${heatmapColor(
-                      q.change_pct
-                    )}`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold font-mono text-sm">{q.symbol}</span>
-                      <span className="text-[10px] font-mono opacity-85">{q.ai_verdict || 'HOLD'}</span>
-                    </div>
-                    <div className="text-base font-bold font-mono mt-1">
-                      {q.change_pct >= 0 ? '+' : ''}
-                      {q.change_pct.toFixed(2)}%
-                    </div>
-                    <div className="text-[11px] font-mono opacity-80">${q.price.toFixed(2)}</div>
-                  </button>
-                ))}
-              </div>
+              {quotes.length === 0 ? (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <div key={i} className="h-16 rounded border border-[#EAEAEA] bg-[#FBFBFA] animate-pulse" />
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {quotes.map((q) => (
+                    <button
+                      key={q.ticker}
+                      onClick={() => {
+                        setTechTicker(q.ticker);
+                        setTab('technicals');
+                      }}
+                      className={`border rounded p-2.5 text-left transition-transform hover:scale-[1.01] ${heatmapColor(
+                        q.change_pct
+                      )}`}
+                      title={`View ${q.symbol} technicals`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold font-mono text-xs">{q.symbol}</span>
+                        <span className="text-[10px] font-mono opacity-80">{q.ai_verdict || 'HOLD'}</span>
+                      </div>
+                      <div className="text-sm font-semibold font-mono mt-1">
+                        {q.change_pct >= 0 ? '+' : ''}
+                        {q.change_pct.toFixed(2)}%
+                      </div>
+                      <div className="text-[11px] font-mono opacity-75">
+                        ${q.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
             </section>
 
-            <section className="lg:col-span-7 border border-[#EAEAEA] rounded bg-[#FFFFFF] overflow-hidden">
-              <div className="px-3 py-2 border-b border-[#EAEAEA] flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#2F3437]">
-                  Finviz-Style Quant Screener ({quotes.length})
+            <section className="lg:col-span-7 border border-[#EAEAEA] rounded-lg bg-[#FFFFFF] overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-[#EAEAEA] flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-xs font-medium uppercase tracking-wider text-[#787774]">
+                  Watchlist Screener ({quotes.length})
                 </h2>
                 <form onSubmit={addMultipleStocks} className="flex items-center gap-1.5">
                   <input
                     value={bulkTickers}
                     onChange={(e) => setBulkTickers(e.target.value.toUpperCase())}
-                    placeholder="Add multiple: MU, TSM, ASML, COIN"
-                    className="bg-[#FBFBFA] border border-[#EAEAEA] rounded px-2 py-1 text-[11px] font-mono w-56 focus:outline-none"
+                    placeholder="Add: MU, TSM, COIN"
+                    className="bg-[#FBFBFA] border border-[#EAEAEA] rounded px-2.5 py-1 text-xs font-mono w-44 focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={busyAction === 'add_stocks'}
-                    className="px-2.5 py-1 rounded bg-[#111111] hover:bg-[#333333] disabled:opacity-50 text-white text-[11px] font-semibold whitespace-nowrap"
+                    className="px-2.5 py-1 rounded bg-[#111111] hover:bg-[#333333] disabled:opacity-50 text-white text-xs font-medium whitespace-nowrap"
                   >
-                    {busyAction === 'add_stocks' ? 'Adding...' : '+ Add Stocks'}
+                    {busyAction === 'add_stocks' ? 'Adding...' : '+ Add'}
                   </button>
                 </form>
               </div>
@@ -808,80 +851,86 @@ export default function App() {
                     <tr className="bg-[#FBFBFA] text-[#787774] border-b border-[#EAEAEA]">
                       <th className="py-2 px-3">Ticker</th>
                       <th className="py-2 px-3 text-right">Price</th>
-                      <th className="py-2 px-3 text-right">Change</th>
+                      <th className="py-2 px-3 text-right">Chg %</th>
                       <th className="py-2 px-3 text-right">Volume</th>
-                      <th className="py-2 px-3 text-right">Social</th>
                       <th className="py-2 px-3 text-center">AI Signal</th>
                       <th className="py-2 px-3 text-right">Conf</th>
                       <th className="py-2 px-3 text-right">Action</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {quotes.map((q) => (
-                      <tr
-                        key={q.ticker}
-                        className="border-b border-[#F2F1EE] hover:bg-[#F7F6F3] transition-colors"
-                      >
-                        <td className="py-1.5 px-3 font-bold text-[#111111]">
-                          <button
-                            onClick={() => {
-                              setTechTicker(q.ticker);
-                              setTab('technicals');
-                            }}
-                            className="hover:underline"
-                            title="Open TradingView Technicals"
-                          >
-                            {q.symbol}
-                          </button>
-                        </td>
-                        <td className="py-1.5 px-3 text-right">${q.price.toFixed(2)}</td>
-                        <td
-                          className={`py-1.5 px-3 text-right font-semibold ${
-                            q.change_pct >= 0 ? 'text-[#346538]' : 'text-[#9F2F2D]'
-                          }`}
-                        >
-                          {q.change_pct >= 0 ? '+' : ''}
-                          {q.change_pct.toFixed(2)}%
-                        </td>
-                        <td className="py-1.5 px-3 text-right text-[#787774]">
-                          {(q.volume / 1_000_000).toFixed(2)}M
-                        </td>
-                        <td className="py-1.5 px-3 text-right">
-                          {(q.social_score ?? 0).toFixed(2)}
-                        </td>
-                        <td className="py-1.5 px-3 text-center">
-                          <span className={`px-1.5 py-0.5 rounded border text-[10px] ${verdictPill(q.ai_verdict)}`}>
-                            {q.ai_verdict || 'HOLD'}
-                          </span>
-                        </td>
-                        <td className="py-1.5 px-3 text-right">{(q.ai_confidence ?? 50).toFixed(0)}%</td>
-                        <td className="py-1.5 px-3 text-right">
-                          <button
-                            onClick={() => runResearch(q.ticker)}
-                            disabled={busyAction !== null}
-                            className="px-2 py-0.5 rounded bg-[#F7F6F3] border border-[#EAEAEA] hover:bg-[#EAEAEA] text-[#2F3437] text-[11px]"
-                          >
-                            {busyAction === `research:${q.ticker}` ? '...' : 'Scan'}
-                          </button>
+                    {quotes.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="py-8 text-center text-[#787774]">
+                          Loading watchlist quotes...
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      quotes.map((q) => (
+                        <tr
+                          key={q.ticker}
+                          className="border-b border-[#F2F1EE] hover:bg-[#F7F6F3] transition-colors"
+                        >
+                          <td className="py-1.5 px-3 font-semibold text-[#111111]">
+                            <button
+                              onClick={() => {
+                                setTechTicker(q.ticker);
+                                setTab('technicals');
+                              }}
+                              className="hover:underline"
+                              title="Open Technicals"
+                            >
+                              {q.symbol}
+                            </button>
+                          </td>
+                          <td className="py-1.5 px-3 text-right">
+                            ${q.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </td>
+                          <td
+                            className={`py-1.5 px-3 text-right font-semibold ${
+                              q.change_pct >= 0 ? 'text-[#346538]' : 'text-[#9F2F2D]'
+                            }`}
+                          >
+                            {q.change_pct >= 0 ? '+' : ''}
+                            {q.change_pct.toFixed(2)}%
+                          </td>
+                          <td className="py-1.5 px-3 text-right text-[#787774]">
+                            {(q.volume / 1_000_000).toFixed(2)}M
+                          </td>
+                          <td className="py-1.5 px-3 text-center">
+                            <span className={`px-1.5 py-0.5 rounded border text-[10px] ${verdictPill(q.ai_verdict)}`}>
+                              {q.ai_verdict || 'HOLD'}
+                            </span>
+                          </td>
+                          <td className="py-1.5 px-3 text-right text-[#787774]">{(q.ai_confidence ?? 50).toFixed(0)}%</td>
+                          <td className="py-1.5 px-3 text-right">
+                            <button
+                              onClick={() => runResearch(q.ticker)}
+                              disabled={busyAction !== null}
+                              className="px-2 py-0.5 rounded bg-[#FFFFFF] border border-[#EAEAEA] hover:bg-[#F2F1EE] text-[#111111] text-[11px]"
+                            >
+                              {busyAction === `research:${q.ticker}` ? '...' : 'Scan'}
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
             </section>
 
-            <section className="lg:col-span-12 border border-[#EAEAEA] rounded bg-[#FFFFFF] overflow-hidden">
-              <div className="px-3 py-2 border-b border-[#EAEAEA] flex items-center justify-between">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#2F3437]">
-                  Top High-Moving Stocks (S&P 500 Momentum Scanner — Ranked by |% Change|)
+            <section className="lg:col-span-12 border border-[#EAEAEA] rounded-lg bg-[#FFFFFF] overflow-hidden">
+              <div className="px-4 py-2.5 border-b border-[#EAEAEA] flex items-center justify-between">
+                <h2 className="text-xs font-medium uppercase tracking-wider text-[#787774]">
+                  Top High-Moving Stocks (Ranked by |Chg %|)
                 </h2>
                 <button
                   onClick={scanTopMovers}
                   disabled={busyAction !== null}
-                  className="px-2.5 py-1 rounded bg-[#111111] hover:bg-[#333333] disabled:opacity-50 text-white text-[11px] font-semibold"
+                  className="px-2.5 py-1 rounded bg-[#111111] hover:bg-[#333333] disabled:opacity-50 text-white text-xs font-medium"
                 >
-                  {busyAction === 'scan_movers' ? 'Scanning...' : 'AI Scan Top 5 Movers'}
+                  {busyAction === 'scan_movers' ? 'Scanning...' : 'Scan Top 10 Movers'}
                 </button>
               </div>
               <div className="overflow-x-auto">
@@ -890,7 +939,7 @@ export default function App() {
                     <tr className="bg-[#FBFBFA] text-[#787774] border-b border-[#EAEAEA]">
                       <th className="py-2 px-3">Ticker</th>
                       <th className="py-2 px-3 text-right">Price</th>
-                      <th className="py-2 px-3 text-right">Change %</th>
+                      <th className="py-2 px-3 text-right">Chg %</th>
                       <th className="py-2 px-3 text-right">Volume</th>
                       <th className="py-2 px-3 text-center">AI Signal</th>
                       <th className="py-2 px-3 text-right">Action</th>
@@ -899,8 +948,20 @@ export default function App() {
                   <tbody>
                     {movers.map((m) => (
                       <tr key={m.ticker} className="border-b border-[#F2F1EE] hover:bg-[#F7F6F3]">
-                        <td className="py-1.5 px-3 font-bold text-[#111111]">{m.symbol}</td>
-                        <td className="py-1.5 px-3 text-right">${m.price.toFixed(2)}</td>
+                        <td className="py-1.5 px-3 font-semibold text-[#111111]">
+                          <button
+                            onClick={() => {
+                              setTechTicker(m.ticker);
+                              setTab('technicals');
+                            }}
+                            className="hover:underline"
+                          >
+                            {m.symbol}
+                          </button>
+                        </td>
+                        <td className="py-1.5 px-3 text-right">
+                          ${m.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
                         <td
                           className={`py-1.5 px-3 text-right font-semibold ${
                             m.change_pct >= 0 ? 'text-[#346538]' : 'text-[#9F2F2D]'
@@ -921,9 +982,9 @@ export default function App() {
                           <button
                             onClick={() => runResearch(m.ticker)}
                             disabled={busyAction !== null}
-                            className="px-2 py-0.5 rounded bg-[#111111] hover:bg-[#333333] text-white text-[11px]"
+                            className="px-2 py-0.5 rounded bg-[#FFFFFF] border border-[#EAEAEA] hover:bg-[#F2F1EE] text-[#111111] text-[11px]"
                           >
-                            {busyAction === `research:${m.ticker}` ? '...' : 'AI Scan'}
+                            {busyAction === `research:${m.ticker}` ? '...' : 'Scan'}
                           </button>
                         </td>
                       </tr>
@@ -935,43 +996,35 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 1B: TRADINGVIEW TECHNICALS VIEW */}
+        {/* TAB 2: TECHNICALS VIEW */}
         {tab === 'technicals' && (
           <div className="space-y-4">
-            <div className="border border-[#EAEAEA] rounded bg-[#FFFFFF] p-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <input
-                  value={techTicker}
-                  onChange={(e) => setTechTicker(e.target.value.toUpperCase())}
-                  placeholder="US.MU"
-                  className="bg-[#FBFBFA] border border-[#EAEAEA] rounded px-2.5 py-1 text-xs font-mono w-28"
-                />
-                <div className="flex flex-wrap gap-1">
-                  {['US.MU', 'US.NVDA', 'US.AMD', 'US.AVGO', 'US.AAPL', 'US.MSFT', 'US.TSLA', 'US.META', 'US.PLTR', 'US.SPY', 'US.QQQ'].map((sym) => (
-                    <button
-                      key={sym}
-                      onClick={() => setTechTicker(sym)}
-                      className={`px-2 py-0.5 rounded text-[11px] font-mono border ${
-                        techTicker === sym
-                          ? 'bg-sky-700 border-sky-500 text-white'
-                          : 'bg-[#FBFBFA] border-[#EAEAEA] text-[#787774] hover:text-white'
-                      }`}
-                    >
-                      {sym.replace('US.', '')}
-                    </button>
-                  ))}
-                </div>
+            <div className="border border-[#EAEAEA] rounded-lg bg-[#FFFFFF] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-1.5">
+                {['US.MU', 'US.NVDA', 'US.AMD', 'US.AVGO', 'US.AAPL', 'US.MSFT', 'US.TSLA', 'US.META', 'US.PLTR', 'US.SPY', 'US.QQQ'].map((sym) => (
+                  <button
+                    key={sym}
+                    onClick={() => setTechTicker(sym)}
+                    className={`px-2.5 py-1 rounded text-xs font-mono border ${
+                      techTicker === sym
+                        ? 'bg-[#111111] border-[#111111] text-white font-medium'
+                        : 'bg-[#FBFBFA] border-[#EAEAEA] text-[#2F3437] hover:bg-[#F2F1EE]'
+                    }`}
+                  >
+                    {sym.replace('US.', '')}
+                  </button>
+                ))}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 {(['1H', '1D', '1W'] as const).map((tf) => (
                   <button
                     key={tf}
                     onClick={() => setTechTimeframe(tf)}
                     className={`px-2.5 py-1 rounded text-xs font-mono border ${
                       techTimeframe === tf
-                        ? 'bg-emerald-700 border-emerald-500 text-white font-semibold'
-                        : 'bg-[#FBFBFA] border-[#EAEAEA] text-[#787774] hover:text-white'
+                        ? 'bg-[#111111] border-[#111111] text-white font-medium'
+                        : 'bg-[#FBFBFA] border-[#EAEAEA] text-[#2F3437] hover:bg-[#F2F1EE]'
                     }`}
                   >
                     {tf}
@@ -980,7 +1033,7 @@ export default function App() {
                 <button
                   onClick={() => runResearch(techTicker)}
                   disabled={busyAction !== null}
-                  className="px-3 py-1 rounded bg-[#111111] hover:bg-[#333333] text-white text-xs font-semibold"
+                  className="ml-1 px-3 py-1 rounded bg-[#111111] hover:bg-[#333333] text-white text-xs font-medium"
                 >
                   AI Scan {techTicker.replace('US.', '')}
                 </button>
@@ -989,10 +1042,43 @@ export default function App() {
 
             {technicalsData ? (
               <>
-                <div className="flex items-baseline gap-3 px-1 font-mono">
-                  <span className="text-lg font-bold text-[#111111]">{technicalsData.ticker}</span>
-                  <span className="text-base font-semibold text-[#111111]">${technicalsData.price.toFixed(2)}</span>
-                  <span className="text-xs text-[#787774]">Timeframe: {technicalsData.timeframe}</span>
+                <div className="border border-[#EAEAEA] rounded-lg bg-[#FFFFFF] p-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3 font-mono">
+                    <div className="flex items-baseline gap-3">
+                      <span className="text-lg font-semibold text-[#111111]">{technicalsData.ticker}</span>
+                      <span className="text-base font-semibold text-[#111111]">
+                        ${technicalsData.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                      <span className="text-xs text-[#787774]">Timeframe: {technicalsData.timeframe}</span>
+                    </div>
+                    <div className="flex items-center gap-3 text-[11px] text-[#787774]">
+                      <span className="inline-flex items-center gap-1"><span className="w-2.5 h-0.5 bg-[#111111] inline-block" /> Close</span>
+                      <span className="inline-flex items-center gap-1"><span className="w-2.5 h-0.5 bg-[#9CA3AF] inline-block" /> EMA 20</span>
+                    </div>
+                  </div>
+                  {technicalsData.chart && technicalsData.chart.length > 0 && (
+                    <div className="h-52">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart data={technicalsData.chart} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#EFEFED" vertical={false} />
+                          <XAxis dataKey="date" stroke="#787774" fontSize={10} tickLine={false} minTickGap={24} />
+                          <YAxis
+                            domain={['auto', 'auto']}
+                            stroke="#787774"
+                            fontSize={10}
+                            tickLine={false}
+                            tickFormatter={(v) => `$${Number(v).toLocaleString()}`}
+                          />
+                          <Tooltip
+                            contentStyle={{ backgroundColor: '#FFFFFF', borderColor: '#EAEAEA', color: '#111111', borderRadius: 8 }}
+                            formatter={(val: unknown) => `$${Number(val).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                          />
+                          <Line type="monotone" dataKey="close" stroke="#111111" strokeWidth={1.75} dot={false} name="Close" />
+                          <Line type="monotone" dataKey="ema20" stroke="#9CA3AF" strokeDasharray="4 4" strokeWidth={1.25} dot={false} name="EMA 20" />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1002,27 +1088,27 @@ export default function App() {
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <div className="border border-[#EAEAEA] rounded bg-[#FFFFFF] overflow-hidden">
-                    <div className="px-3 py-2 border-b border-[#EAEAEA] text-xs font-semibold uppercase text-[#2F3437]">
+                  <div className="border border-[#EAEAEA] rounded-lg bg-[#FFFFFF] overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-[#EAEAEA] text-xs font-medium uppercase tracking-wider text-[#787774]">
                       Oscillators ({technicalsData.oscillators.length})
                     </div>
                     <table className="w-full text-left font-mono text-xs">
                       <thead>
                         <tr className="bg-[#FBFBFA] text-[#787774] border-b border-[#EAEAEA]">
-                          <th className="py-2 px-3">Name</th>
-                          <th className="py-2 px-3 text-right">Value</th>
-                          <th className="py-2 px-3 text-right">Action</th>
+                          <th className="py-2 px-4">Name</th>
+                          <th className="py-2 px-4 text-right">Value</th>
+                          <th className="py-2 px-4 text-right">Action</th>
                         </tr>
                       </thead>
                       <tbody>
                         {technicalsData.oscillators.map((row) => (
                           <tr key={row.name} className="border-b border-[#F2F1EE]">
-                            <td className="py-1.5 px-3 font-sans text-[#2F3437]">{row.name}</td>
-                            <td className="py-1.5 px-3 text-right text-[#2F3437]">{row.value.toFixed(2)}</td>
+                            <td className="py-1.5 px-4 font-sans text-[#2F3437]">{row.name}</td>
+                            <td className="py-1.5 px-4 text-right text-[#2F3437]">{row.value.toFixed(2)}</td>
                             <td
-                              className={`py-1.5 px-3 text-right font-semibold ${
+                              className={`py-1.5 px-4 text-right font-semibold ${
                                 row.action === 'Buy'
-                                  ? 'text-[#111111]'
+                                  ? 'text-[#346538]'
                                   : row.action === 'Sell'
                                   ? 'text-[#9F2F2D]'
                                   : 'text-[#787774]'
@@ -1036,27 +1122,27 @@ export default function App() {
                     </table>
                   </div>
 
-                  <div className="border border-[#EAEAEA] rounded bg-[#FFFFFF] overflow-hidden">
-                    <div className="px-3 py-2 border-b border-[#EAEAEA] text-xs font-semibold uppercase text-[#2F3437]">
+                  <div className="border border-[#EAEAEA] rounded-lg bg-[#FFFFFF] overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-[#EAEAEA] text-xs font-medium uppercase tracking-wider text-[#787774]">
                       Moving Averages ({technicalsData.moving_averages.length})
                     </div>
                     <table className="w-full text-left font-mono text-xs">
                       <thead>
                         <tr className="bg-[#FBFBFA] text-[#787774] border-b border-[#EAEAEA]">
-                          <th className="py-2 px-3">Name</th>
-                          <th className="py-2 px-3 text-right">Value</th>
-                          <th className="py-2 px-3 text-right">Action</th>
+                          <th className="py-2 px-4">Name</th>
+                          <th className="py-2 px-4 text-right">Value</th>
+                          <th className="py-2 px-4 text-right">Action</th>
                         </tr>
                       </thead>
                       <tbody>
                         {technicalsData.moving_averages.map((row) => (
                           <tr key={row.name} className="border-b border-[#F2F1EE]">
-                            <td className="py-1.5 px-3 font-sans text-[#2F3437]">{row.name}</td>
-                            <td className="py-1.5 px-3 text-right text-[#2F3437]">${row.value.toFixed(2)}</td>
+                            <td className="py-1.5 px-4 font-sans text-[#2F3437]">{row.name}</td>
+                            <td className="py-1.5 px-4 text-right text-[#2F3437]">${row.value.toFixed(2)}</td>
                             <td
-                              className={`py-1.5 px-3 text-right font-semibold ${
+                              className={`py-1.5 px-4 text-right font-semibold ${
                                 row.action === 'Buy'
-                                  ? 'text-[#111111]'
+                                  ? 'text-[#346538]'
                                   : row.action === 'Sell'
                                   ? 'text-[#9F2F2D]'
                                   : 'text-[#787774]'
@@ -1072,37 +1158,63 @@ export default function App() {
                 </div>
               </>
             ) : (
-              <div className="border border-[#EAEAEA] rounded bg-[#FFFFFF] p-8 text-center text-[#787774] text-xs font-mono">
+              <div className="border border-[#EAEAEA] rounded-lg bg-[#FFFFFF] p-8 text-center text-[#787774] text-xs font-mono">
                 Loading technical indicators for {techTicker}...
               </div>
             )}
           </div>
         )}
 
-        {/* TAB 2: PAPER PORTFOLIO */}
+        {/* TAB 3: PAPER PORTFOLIO */}
         {tab === 'portfolio' && (
           <div className="space-y-4">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               {[
-                { label: 'Total Equity (NAV)', val: `$${(account?.nav ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}` },
+                { label: 'Total Equity (NAV)', val: `$${(account?.nav ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
                 {
                   label: `Margin Cash (BP: $${(account?.buying_power ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })})`,
-                  val: `$${(account?.cash ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}`,
+                  val: `$${(account?.cash ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
                 },
                 {
                   label: 'Day P&L',
-                  val: `$${(account?.day_pnl ?? 0).toFixed(2)} (${(account?.day_pnl_pct ?? 0).toFixed(2)}%)`,
-                  color: (account?.day_pnl ?? 0) >= 0 ? 'text-[#346538]' : 'text-[#9F2F2D]',
+                  val: `${(account?.day_pnl ?? 0) > 0 ? '+' : (account?.day_pnl ?? 0) < 0 ? '-' : ''}$${Math.abs(account?.day_pnl ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${(account?.day_pnl_pct ?? 0) > 0 ? '+' : ''}${(account?.day_pnl_pct ?? 0).toFixed(2)}%)`,
+                  color: (account?.day_pnl ?? 0) > 0 ? 'text-[#346538]' : (account?.day_pnl ?? 0) < 0 ? 'text-[#9F2F2D]' : 'text-[#111111]',
                 },
                 {
                   label: 'Unrealized / Realized P&L',
-                  val: `$${(account?.unrealized_pnl ?? 0).toFixed(2)} / $${(account?.realized_pnl ?? 0).toFixed(2)}`,
-                  color: (account?.day_pnl ?? 0) >= 0 ? 'text-[#346538]' : 'text-[#9F2F2D]',
+                  val: (
+                    <>
+                      <span
+                        className={
+                          (account?.unrealized_pnl ?? 0) > 0
+                            ? 'text-[#346538]'
+                            : (account?.unrealized_pnl ?? 0) < 0
+                            ? 'text-[#9F2F2D]'
+                            : 'text-[#787774]'
+                        }
+                      >
+                        ${(account?.unrealized_pnl ?? 0).toFixed(2)}
+                      </span>
+                      <span className="text-[#9CA3AF]"> / </span>
+                      <span
+                        className={
+                          (account?.realized_pnl ?? 0) > 0
+                            ? 'text-[#346538]'
+                            : (account?.realized_pnl ?? 0) < 0
+                            ? 'text-[#9F2F2D]'
+                            : 'text-[#787774]'
+                        }
+                      >
+                        ${(account?.realized_pnl ?? 0).toFixed(2)}
+                      </span>
+                    </>
+                  ),
+                  color: 'text-[#111111]',
                 },
               ].map((kpi) => (
-                <div key={kpi.label} className="border border-[#EAEAEA] rounded bg-[#FFFFFF] p-3">
-                  <div className="text-[11px] uppercase text-[#787774]">{kpi.label}</div>
-                  <div className={`text-lg font-bold font-mono mt-1 ${kpi.color || 'text-[#111111]'}`}>
+                <div key={kpi.label} className="border border-[#EAEAEA] rounded-lg bg-[#FFFFFF] p-4">
+                  <div className="text-[11px] uppercase tracking-wider text-[#787774]">{kpi.label}</div>
+                  <div className={`text-lg font-semibold font-mono mt-1 ${kpi.color || 'text-[#111111]'}`}>
                     {kpi.val}
                   </div>
                 </div>
@@ -1110,25 +1222,41 @@ export default function App() {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <div className="lg:col-span-2 border border-[#EAEAEA] rounded bg-[#FFFFFF] p-3">
-                <h3 className="text-xs font-semibold uppercase text-[#2F3437] mb-2 flex items-center gap-1.5">
+              <div className="lg:col-span-2 border border-[#EAEAEA] rounded-lg bg-[#FFFFFF] p-4">
+                <h3 className="text-xs font-medium uppercase tracking-wider text-[#787774] mb-3 flex items-center gap-1.5">
                   <Activity className="w-3.5 h-3.5 text-[#111111]" /> Paper Equity Curve
                 </h3>
                 <div className="h-64">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={navHistory}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#EFEFED" />
-                      <XAxis dataKey="ts" hide />
-                      <YAxis domain={['auto', 'auto']} stroke="#787774" fontSize={11} />
-                      <Tooltip contentStyle={{ backgroundColor: '#FFFFFF', borderColor: '#EAEAEA' }} />
-                      <Area type="monotone" dataKey="nav" stroke="#111111" fill="#111111" fillOpacity={0.18} />
+                    <AreaChart data={navHistory} margin={{ top: 4, right: 8, left: 4, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#EFEFED" vertical={false} />
+                      <XAxis
+                        dataKey="ts"
+                        stroke="#787774"
+                        fontSize={10}
+                        tickLine={false}
+                        minTickGap={30}
+                        tickFormatter={(v) => String(v).slice(11, 16) || String(v).slice(0, 10)}
+                      />
+                      <YAxis
+                        domain={['auto', 'auto']}
+                        stroke="#787774"
+                        fontSize={10}
+                        tickLine={false}
+                        tickFormatter={(v) => `$${Number(v).toLocaleString()}`}
+                      />
+                      <Tooltip
+                        contentStyle={{ backgroundColor: '#FFFFFF', borderColor: '#EAEAEA', color: '#111111', borderRadius: 8 }}
+                        formatter={(v: unknown) => [`$${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, 'NAV']}
+                      />
+                      <Area type="monotone" dataKey="nav" stroke="#111111" strokeWidth={1.75} fill="#111111" fillOpacity={0.08} />
                     </AreaChart>
                   </ResponsiveContainer>
                 </div>
               </div>
 
-              <div className="border border-[#EAEAEA] rounded bg-[#FFFFFF] p-3">
-                <h3 className="text-xs font-semibold uppercase text-[#2F3437] mb-2">Asset Allocation</h3>
+              <div className="border border-[#EAEAEA] rounded-lg bg-[#FFFFFF] p-4">
+                <h3 className="text-xs font-medium uppercase tracking-wider text-[#787774] mb-3">Asset Allocation</h3>
                 {positions.length > 0 ? (
                   <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
@@ -1144,13 +1272,19 @@ export default function App() {
                             <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
                           ))}
                         </Pie>
-                        <Tooltip contentStyle={{ backgroundColor: '#FFFFFF', borderColor: '#EAEAEA' }} />
+                        <Tooltip
+                          contentStyle={{ backgroundColor: '#FFFFFF', borderColor: '#EAEAEA', color: '#111111', borderRadius: 8 }}
+                          formatter={(v: unknown) => `$${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                        />
                       </PieChart>
                     </ResponsiveContainer>
                   </div>
                 ) : (
-                  <div className="h-64 flex items-center justify-center text-[#787774] font-mono text-xs">
-                    100% Cash (No open positions)
+                  <div className="h-64 flex flex-col items-center justify-center text-[#787774] font-mono text-xs gap-3">
+                    <div className="w-28 h-28 rounded-full border-[10px] border-[#EAEAEA] flex items-center justify-center text-[11px] font-semibold text-[#2F3437]">
+                      100% Cash
+                    </div>
+                    <span>No open paper positions</span>
                   </div>
                 )}
               </div>
@@ -1377,7 +1511,7 @@ export default function App() {
                     ${combinedInvested.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </div>
                   <div className="text-[11px] text-[#787774] mt-0.5 font-mono">
-                    Moomoo ${moomooFunds.toLocaleString()} · eToro ${etoroInvested.toLocaleString()}
+                    Moomoo ${moomooFunds.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · eToro ${etoroInvested.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </div>
                 </div>
 
@@ -1517,7 +1651,11 @@ export default function App() {
                             </td>
                             <td
                               className={`py-2.5 px-4 text-right font-semibold ${
-                                acc.unrealized_pl >= 0 ? 'text-[#346538]' : 'text-[#9F2F2D]'
+                                acc.unrealized_pl > 0
+                                  ? 'text-[#346538]'
+                                  : acc.unrealized_pl < 0
+                                  ? 'text-[#9F2F2D]'
+                                  : 'text-[#787774]'
                               }`}
                             >
                               ${acc.unrealized_pl.toFixed(2)}
@@ -1592,7 +1730,11 @@ export default function App() {
                             </td>
                             <td
                               className={`py-2 px-4 text-right font-semibold ${
-                                (ep.pnl_usd ?? 0) >= 0 ? 'text-[#346538]' : 'text-[#9F2F2D]'
+                                (ep.pnl_usd ?? 0) > 0
+                                  ? 'text-[#346538]'
+                                  : (ep.pnl_usd ?? 0) < 0
+                                  ? 'text-[#9F2F2D]'
+                                  : 'text-[#787774]'
                               }`}
                             >
                               {(ep.pnl_usd ?? 0) >= 0 ? '+' : '-'}${Math.abs(ep.pnl_usd ?? 0).toFixed(2)} ({(ep.pnl_pct ?? 0) >= 0 ? '+' : ''}{(ep.pnl_pct ?? 0).toFixed(2)}%)
@@ -1609,40 +1751,69 @@ export default function App() {
           );
         })()}
 
-        {/* TAB 3: AI DECISION DESK */}
+        {/* TAB 5: AI DECISION DESK */}
         {tab === 'advisor' && (
           <div className="space-y-3">
-            {recommendations.length === 0 ? (
-              <div className="border border-[#EAEAEA] rounded bg-[#FFFFFF] p-6 text-center text-[#787774] text-xs">
-                Click <b>AI Scan</b> in the top bar or click any tile in the Heatmap to generate a structured Buy/Hold/Sell recommendation.
+            <div className="border border-[#EAEAEA] rounded-lg bg-[#FFFFFF] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                {(['ALL', 'BUY', 'SELL', 'HOLD'] as const).map((f) => (
+                  <button
+                    key={f}
+                    onClick={() => setRecFilter(f)}
+                    className={`px-2.5 py-1 rounded text-xs font-mono border ${
+                      recFilter === f
+                        ? 'bg-[#111111] border-[#111111] text-white font-medium'
+                        : 'bg-[#FBFBFA] border-[#EAEAEA] text-[#2F3437] hover:bg-[#F2F1EE]'
+                    }`}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
+              <label className="flex items-center gap-1.5 text-xs text-[#787774] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={recUniqueOnly}
+                  onChange={(e) => setRecUniqueOnly(e.target.checked)}
+                  className="accent-[#111111]"
+                />
+                Latest per ticker ({filteredRecommendations.length})
+              </label>
+            </div>
+
+            {filteredRecommendations.length === 0 ? (
+              <div className="border border-[#EAEAEA] rounded-lg bg-[#FFFFFF] p-6 text-center text-[#787774] text-xs">
+                Click <b>AI Scan</b> in the top bar or click any tile in the Heatmap to generate a recommendation.
               </div>
             ) : (
-              recommendations.map((rec) => (
-                <div key={rec.rec_id} className="border border-[#EAEAEA] rounded bg-[#FFFFFF] p-4 space-y-3">
+              filteredRecommendations.map((rec) => (
+                <div key={rec.rec_id} className="border border-[#EAEAEA] rounded-lg bg-[#FFFFFF] p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-3">
-                      <span className="text-base font-bold font-mono text-[#111111]">{rec.ticker}</span>
-                      <span className={`px-2 py-0.5 rounded border text-xs font-bold ${verdictPill(rec.verdict)}`}>
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-base font-semibold font-mono text-[#111111]">{rec.ticker}</span>
+                      <span className={`px-2 py-0.5 rounded border text-xs font-semibold ${verdictPill(rec.verdict)}`}>
                         {rec.verdict}
                       </span>
                       <span className="text-xs font-mono text-[#2F3437]">
                         Confidence: <b>{rec.confidence.toFixed(1)}%</b>
                       </span>
-                      <span className="text-[11px] font-mono text-[#787774]">[{rec.status}]</span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#F7F6F3] border border-[#EAEAEA] text-[10px] font-mono uppercase text-[#787774]">
+                        {rec.status}
+                      </span>
                     </div>
                     {rec.status === 'PENDING' && rec.verdict !== 'HOLD' && (() => {
                       const isSell = rec.verdict.includes('SELL');
                       const hasLong = positions.some((p) => p.ticker === rec.ticker && p.qty > 0);
                       const label = !isSell
-                        ? '1-Click Approve BUY (SIMULATE)'
+                        ? '1-Click Approve BUY'
                         : hasLong
-                        ? '1-Click Close Long (SIMULATE)'
-                        : '1-Click Short Sell (SIMULATE)';
+                        ? '1-Click Close Long'
+                        : '1-Click Short Sell';
                       return (
                         <button
                           onClick={() => approveRec(rec.rec_id)}
                           disabled={busyAction !== null}
-                          className={`px-3 py-1 rounded text-white text-xs font-semibold ${
+                          className={`px-3 py-1 rounded text-white text-xs font-medium ${
                             isSell && !hasLong
                               ? 'bg-[#9F2F2D] hover:bg-[#7D1D1B]'
                               : 'bg-[#111111] hover:bg-[#333333]'
@@ -1657,23 +1828,23 @@ export default function App() {
                   <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-xs font-mono">
                     <div className="bg-[#FBFBFA] border border-[#F2F1EE] rounded p-2">
                       <div className="text-[10px] text-[#787774]">TECH SCORE</div>
-                      <div className="font-bold">{rec.technical_score.toFixed(2)}</div>
+                      <div className="font-semibold">{rec.technical_score.toFixed(2)}</div>
                     </div>
                     <div className="bg-[#FBFBFA] border border-[#F2F1EE] rounded p-2">
                       <div className="text-[10px] text-[#787774]">CATALYST</div>
-                      <div className="font-bold">{rec.catalyst_score.toFixed(2)}</div>
+                      <div className="font-semibold">{rec.catalyst_score.toFixed(2)}</div>
                     </div>
                     <div className="bg-[#FBFBFA] border border-[#F2F1EE] rounded p-2">
                       <div className="text-[10px] text-[#787774]">SOCIAL</div>
-                      <div className="font-bold">{rec.social_score.toFixed(2)}</div>
+                      <div className="font-semibold">{rec.social_score.toFixed(2)}</div>
                     </div>
                     <div className="bg-[#FBFBFA] border border-[#F2F1EE] rounded p-2">
                       <div className="text-[10px] text-[#787774]">ENTRY ZONE</div>
-                      <div className="font-bold">${rec.entry_low.toFixed(2)}-${rec.entry_high.toFixed(2)}</div>
+                      <div className="font-semibold">${rec.entry_low.toFixed(2)}–${rec.entry_high.toFixed(2)}</div>
                     </div>
                     <div className="bg-[#FBFBFA] border border-[#F2F1EE] rounded p-2">
                       <div className="text-[10px] text-[#787774]">SL / TP1 (R:R)</div>
-                      <div className="font-bold">
+                      <div className="font-semibold">
                         ${rec.stop_loss.toFixed(2)} / ${rec.take_profit_1.toFixed(2)} ({rec.risk_reward}R)
                       </div>
                     </div>
@@ -1690,70 +1861,107 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 4: SOCIAL & NEWS FEED */}
+        {/* TAB 6: SOCIAL & NEWS FEED */}
         {tab === 'social' && (
-          <div className="border border-[#EAEAEA] rounded bg-[#FFFFFF] overflow-hidden">
-            <div className="px-3 py-2 border-b border-[#EAEAEA] flex items-center justify-between gap-2">
-              <h2 className="text-xs font-semibold uppercase text-[#2F3437]">
-                Login-Free Social & News Intelligence Feed
-              </h2>
+          <div className="border border-[#EAEAEA] rounded-lg bg-[#FFFFFF] overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-[#EAEAEA] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                {([
+                  { id: 'ALL', label: 'All' },
+                  { id: 'NEWS', label: 'News & SEC' },
+                  { id: 'REDDIT', label: 'Reddit' },
+                  { id: 'SOCIAL', label: 'Social' },
+                ] as const).map((p) => (
+                  <button
+                    key={p.id}
+                    onClick={() => setSocialPlatformFilter(p.id)}
+                    className={`px-2.5 py-1 rounded text-xs border ${
+                      socialPlatformFilter === p.id
+                        ? 'bg-[#111111] border-[#111111] text-white font-medium'
+                        : 'bg-[#FBFBFA] border-[#EAEAEA] text-[#2F3437] hover:bg-[#F2F1EE]'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
               <input
                 value={socialFilter}
                 onChange={(e) => setSocialFilter(e.target.value)}
-                placeholder="Filter ticker or platform..."
-                className="bg-[#FBFBFA] border border-[#EAEAEA] rounded px-2.5 py-1 text-xs font-mono w-56"
+                placeholder="Search ticker or headline..."
+                className="bg-[#FBFBFA] border border-[#EAEAEA] rounded px-2.5 py-1 text-xs font-mono w-56 focus:outline-none"
               />
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left font-mono text-xs">
                 <thead>
                   <tr className="bg-[#FBFBFA] text-[#787774] border-b border-[#EAEAEA]">
-                    <th className="py-2 px-3">Platform</th>
+                    <th className="py-2 px-4">Source</th>
                     <th className="py-2 px-3">Ticker</th>
                     <th className="py-2 px-3 text-right">Sentiment</th>
-                    <th className="py-2 px-3">Headline / Post</th>
-                    <th className="py-2 px-3 text-right">Link</th>
+                    <th className="py-2 px-4">Headline / Post</th>
+                    <th className="py-2 px-4 text-right">Link</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredSocial.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="py-6 text-center text-[#787774]">
-                        No social/news items cached yet. Run AI Scan for any ticker.
+                        No matching intelligence items.
                       </td>
                     </tr>
                   ) : (
-                    filteredSocial.map((it) => (
-                      <tr key={it.item_hash} className="border-b border-[#F2F1EE] hover:bg-[#F7F6F3]">
-                        <td className="py-1.5 px-3 text-[#787774]">{it.platform}</td>
-                        <td className="py-1.5 px-3 font-bold text-[#111111]">{it.ticker}</td>
-                        <td
-                          className={`py-1.5 px-3 text-right font-semibold ${
-                            it.sentiment_score > 0
-                              ? 'text-[#346538]'
-                              : it.sentiment_score < 0
-                              ? 'text-[#9F2F2D]'
-                              : 'text-[#787774]'
-                          }`}
-                        >
-                          {it.sentiment_score >= 0 ? '+' : ''}
-                          {it.sentiment_score.toFixed(2)}
-                        </td>
-                        <td className="py-1.5 px-3 font-sans text-[#2F3437] max-w-xl truncate">{it.title}</td>
-                        <td className="py-1.5 px-3 text-right">
-                          {it.url && (
-                            <a
-                              href={it.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-[#111111] hover:underline"
-                            >
-                              Open
-                            </a>
-                          )}
-                        </td>
-                      </tr>
-                    ))
+                    filteredSocial.map((it) => {
+                      const sourceLabel =
+                        it.platform === 'yahoo_finance'
+                          ? 'Yahoo Finance'
+                          : it.platform === 'seeking_alpha'
+                          ? 'Seeking Alpha'
+                          : it.platform === 'google_news'
+                          ? 'Google News'
+                          : it.platform === 'sec_edgar'
+                          ? 'SEC EDGAR'
+                          : it.platform === 'x_twitter'
+                          ? 'X'
+                          : it.platform === 'instagram'
+                          ? 'Instagram'
+                          : it.platform === 'linkedin'
+                          ? 'LinkedIn'
+                          : it.platform === 'threads'
+                          ? 'Threads'
+                          : it.platform.replace('reddit/', '');
+                      return (
+                        <tr key={it.item_hash} className="border-b border-[#F2F1EE] hover:bg-[#F7F6F3]">
+                          <td className="py-2 px-4 text-[#787774] whitespace-nowrap">{sourceLabel}</td>
+                          <td className="py-2 px-3 font-semibold text-[#111111]">{it.ticker}</td>
+                          <td
+                            className={`py-2 px-3 text-right font-semibold ${
+                              it.sentiment_score > 0
+                                ? 'text-[#346538]'
+                                : it.sentiment_score < 0
+                                ? 'text-[#9F2F2D]'
+                                : 'text-[#787774]'
+                            }`}
+                          >
+                            {it.sentiment_score > 0 ? '+' : ''}
+                            {it.sentiment_score.toFixed(2)}
+                          </td>
+                          <td className="py-2 px-4 font-sans text-[#2F3437] max-w-xl truncate">{it.title}</td>
+                          <td className="py-2 px-4 text-right">
+                            {it.url && (
+                              <a
+                                href={it.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-[#111111] underline underline-offset-2 hover:text-[#787774]"
+                              >
+                                Read ↗
+                              </a>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -1761,19 +1969,19 @@ export default function App() {
           </div>
         )}
 
-        {/* TAB 5: BACKTEST LAB & BLOTTER */}
+        {/* TAB 7: BACKTEST LAB & BLOTTER */}
         {tab === 'backtest' && (
           <div className="space-y-4">
             <form
               onSubmit={runBacktest}
-              className="border border-[#EAEAEA] rounded bg-[#FFFFFF] p-3 grid grid-cols-2 md:grid-cols-5 gap-3 items-end"
+              className="border border-[#EAEAEA] rounded-lg bg-[#FFFFFF] p-4 grid grid-cols-2 md:grid-cols-5 gap-3 items-end"
             >
               <div>
                 <label className="text-[11px] text-[#787774]">Ticker</label>
                 <input
                   value={btTicker}
                   onChange={(e) => setBtTicker(e.target.value.toUpperCase())}
-                  className="w-full mt-0.5 bg-[#FBFBFA] border border-[#EAEAEA] rounded px-2 py-1 text-xs font-mono"
+                  className="w-full mt-0.5 bg-[#FBFBFA] border border-[#EAEAEA] rounded px-2.5 py-1.5 text-xs font-mono"
                 />
               </div>
               <div>
@@ -1781,7 +1989,7 @@ export default function App() {
                 <select
                   value={btStrategy}
                   onChange={(e) => setBtStrategy(e.target.value)}
-                  className="w-full mt-0.5 bg-[#FBFBFA] border border-[#EAEAEA] rounded px-2 py-1 text-xs font-mono"
+                  className="w-full mt-0.5 bg-[#FBFBFA] border border-[#EAEAEA] rounded px-2.5 py-1.5 text-xs font-mono"
                 >
                   <option value="rsi_macd_momentum">RSI + MACD Momentum</option>
                   <option value="bb_mean_reversion">BB Mean Reversion</option>
@@ -1793,7 +2001,7 @@ export default function App() {
                 <input
                   value={btBenchmark}
                   onChange={(e) => setBtBenchmark(e.target.value.toUpperCase())}
-                  className="w-full mt-0.5 bg-[#FBFBFA] border border-[#EAEAEA] rounded px-2 py-1 text-xs font-mono"
+                  className="w-full mt-0.5 bg-[#FBFBFA] border border-[#EAEAEA] rounded px-2.5 py-1.5 text-xs font-mono"
                 />
               </div>
               <div>
@@ -1804,29 +2012,46 @@ export default function App() {
                   max={1825}
                   value={btDays}
                   onChange={(e) => setBtDays(Number(e.target.value))}
-                  className="w-full mt-0.5 bg-[#FBFBFA] border border-[#EAEAEA] rounded px-2 py-1 text-xs font-mono"
+                  className="w-full mt-0.5 bg-[#FBFBFA] border border-[#EAEAEA] rounded px-2.5 py-1.5 text-xs font-mono"
                 />
               </div>
               <button
                 type="submit"
                 disabled={busyAction !== null}
-                className="py-1.5 px-3 rounded bg-[#111111] hover:bg-[#333333] text-white text-xs font-semibold"
+                className="py-1.5 px-3 rounded bg-[#111111] hover:bg-[#333333] text-white text-xs font-medium"
               >
                 {busyAction === 'backtest' ? 'Running...' : 'Run Backtest'}
               </button>
             </form>
 
             {latestBacktest && (
-              <div className="border border-[#EAEAEA] rounded bg-[#FFFFFF] p-3 space-y-3">
+              <div className="border border-[#EAEAEA] rounded-lg bg-[#FFFFFF] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-mono font-bold text-[#2F3437]">
-                    {latestBacktest.ticker} — {latestBacktest.strategy}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs font-mono font-semibold text-[#111111]">
+                      {latestBacktest.ticker} —{' '}
+                      {latestBacktest.strategy === 'rsi_macd_momentum'
+                        ? 'RSI + MACD Momentum'
+                        : latestBacktest.strategy === 'bb_mean_reversion'
+                        ? 'BB Mean Reversion'
+                        : 'EMA 20/50 Trend'}
+                    </span>
+                    <div className="flex items-center gap-3 text-[11px] text-[#787774] font-mono">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="inline-block w-3 h-0.5 bg-[#111111]" />
+                        Strategy
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="inline-block w-3 border-t border-dashed border-[#9CA3AF]" />
+                        Benchmark
+                      </span>
+                    </div>
+                  </div>
                   <span
-                    className={`px-2 py-0.5 rounded border text-[11px] font-mono ${
+                    className={`px-2.5 py-0.5 rounded border text-[11px] font-mono ${
                       latestBacktest.passed_gatekeeper
-                        ? 'bg-emerald-950 border-emerald-700 text-[#346538]'
-                        : 'bg-rose-950 border-rose-700 text-[#9F2F2D]'
+                        ? 'bg-[#EDF3EC] border-[#C8DEC6] text-[#346538]'
+                        : 'bg-[#FDEBEC] border-[#F2C7C9] text-[#9F2F2D]'
                     }`}
                   >
                     {latestBacktest.gatekeeper_reason}
@@ -1834,41 +2059,56 @@ export default function App() {
                 </div>
 
                 <div className="grid grid-cols-3 md:grid-cols-6 gap-2 text-xs font-mono">
-                  <div className="bg-[#FBFBFA] p-2 rounded border border-[#F2F1EE]">
+                  <div className="bg-[#FBFBFA] p-2.5 rounded border border-[#F2F1EE]">
                     <div className="text-[10px] text-[#787774]">CAGR</div>
-                    <div className="font-bold">{latestBacktest.cagr.toFixed(2)}%</div>
+                    <div className={`font-semibold ${latestBacktest.cagr >= 0 ? 'text-[#346538]' : 'text-[#9F2F2D]'}`}>
+                      {latestBacktest.cagr.toFixed(2)}%
+                    </div>
                   </div>
-                  <div className="bg-[#FBFBFA] p-2 rounded border border-[#F2F1EE]">
+                  <div className="bg-[#FBFBFA] p-2.5 rounded border border-[#F2F1EE]">
                     <div className="text-[10px] text-[#787774]">SHARPE</div>
-                    <div className="font-bold">{latestBacktest.sharpe.toFixed(2)}</div>
+                    <div className={`font-semibold ${latestBacktest.sharpe >= 1.2 ? 'text-[#346538]' : latestBacktest.sharpe < 0 ? 'text-[#9F2F2D]' : 'text-[#111111]'}`}>
+                      {latestBacktest.sharpe.toFixed(2)}
+                    </div>
                   </div>
-                  <div className="bg-[#FBFBFA] p-2 rounded border border-[#F2F1EE]">
+                  <div className="bg-[#FBFBFA] p-2.5 rounded border border-[#F2F1EE]">
                     <div className="text-[10px] text-[#787774]">SORTINO</div>
-                    <div className="font-bold">{latestBacktest.sortino.toFixed(2)}</div>
+                    <div className={`font-semibold ${latestBacktest.sortino >= 0 ? 'text-[#111111]' : 'text-[#9F2F2D]'}`}>
+                      {latestBacktest.sortino.toFixed(2)}
+                    </div>
                   </div>
-                  <div className="bg-[#FBFBFA] p-2 rounded border border-[#F2F1EE]">
+                  <div className="bg-[#FBFBFA] p-2.5 rounded border border-[#F2F1EE]">
                     <div className="text-[10px] text-[#787774]">MAX DD</div>
-                    <div className="font-bold text-[#9F2F2D]">{latestBacktest.max_drawdown.toFixed(2)}%</div>
+                    <div className="font-semibold text-[#9F2F2D]">{latestBacktest.max_drawdown.toFixed(2)}%</div>
                   </div>
-                  <div className="bg-[#FBFBFA] p-2 rounded border border-[#F2F1EE]">
+                  <div className="bg-[#FBFBFA] p-2.5 rounded border border-[#F2F1EE]">
                     <div className="text-[10px] text-[#787774]">WIN RATE</div>
-                    <div className="font-bold">{latestBacktest.win_rate.toFixed(1)}%</div>
+                    <div className="font-semibold">{latestBacktest.win_rate.toFixed(1)}%</div>
                   </div>
-                  <div className="bg-[#FBFBFA] p-2 rounded border border-[#F2F1EE]">
+                  <div className="bg-[#FBFBFA] p-2.5 rounded border border-[#F2F1EE]">
                     <div className="text-[10px] text-[#787774]">PROFIT FACTOR</div>
-                    <div className="font-bold">{latestBacktest.profit_factor.toFixed(2)}</div>
+                    <div className="font-semibold">{latestBacktest.profit_factor.toFixed(2)}</div>
                   </div>
                 </div>
 
                 <div className="h-64">
                   <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={latestBacktest.equity_curve}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#EFEFED" />
-                      <XAxis dataKey="date" hide />
-                      <YAxis domain={['auto', 'auto']} stroke="#787774" fontSize={11} />
-                      <Tooltip contentStyle={{ backgroundColor: '#FFFFFF', borderColor: '#EAEAEA' }} />
-                      <Line type="monotone" dataKey="strategy_equity" stroke="#346538" dot={false} name="Strategy" />
-                      <Line type="monotone" dataKey="benchmark_equity" stroke="#94a3b8" strokeDasharray="4 4" dot={false} name="Benchmark" />
+                    <LineChart data={latestBacktest.equity_curve} margin={{ top: 4, right: 8, left: 4, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#EFEFED" vertical={false} />
+                      <XAxis dataKey="date" stroke="#787774" fontSize={10} tickLine={false} minTickGap={36} />
+                      <YAxis
+                        domain={['auto', 'auto']}
+                        stroke="#787774"
+                        fontSize={10}
+                        tickLine={false}
+                        tickFormatter={(v) => `$${Number(v).toLocaleString()}`}
+                      />
+                      <Tooltip
+                        contentStyle={{ backgroundColor: '#FFFFFF', borderColor: '#EAEAEA', color: '#111111', borderRadius: 8 }}
+                        formatter={(v: unknown) => `$${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                      />
+                      <Line type="monotone" dataKey="strategy_equity" stroke="#111111" strokeWidth={1.75} dot={false} name="Strategy" />
+                      <Line type="monotone" dataKey="benchmark_equity" stroke="#9CA3AF" strokeDasharray="4 4" strokeWidth={1.5} dot={false} name="Benchmark" />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>

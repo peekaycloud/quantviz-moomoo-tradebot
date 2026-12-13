@@ -129,6 +129,7 @@ export interface TradingViewTechnicals {
   timeframe: string;
   price: number;
   quote?: QuoteItem | null;
+  chart?: Array<{ date: string; close: number; ema20: number }>;
   oscillators: TechnicalIndicatorRow[];
   moving_averages: TechnicalIndicatorRow[];
   oscillators_summary: TechnicalSummary;

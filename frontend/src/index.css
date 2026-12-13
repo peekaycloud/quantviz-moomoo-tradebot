@@ -45,3 +45,8 @@ code, pre, .font-mono {
 .ticker-marquee:hover {
   animation-play-state: paused;
 }
+
+.ticker-mask {
+  -webkit-mask-image: linear-gradient(to right, transparent, black 28px, black calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, transparent, black 28px, black calc(100% - 28px), transparent);
+}

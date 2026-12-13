@@ -578,27 +578,37 @@ class MoomooPaperClient:
             items: list[dict[str, Any]] = []
             seen: set[str] = set()
             next_key = ""
-            for _ in range(max_pages):
-                args = [
-                    "sim", "order", "history",
-                    "--account", self.sim_account_id,
-                    "--market", self.settings.moomoo_trd_market,
-                    "--page-size", str(page_size),
-                ]
-                if next_key:
-                    args += ["--next-key", next_key]
-                src = self._run_moomoo_cli(args, timeout=30.0)
-                for o in self._cli_order_entries(src):
-                    item = self._normalize_cli_order(o)
-                    if item["order_id"] not in seen:
-                        seen.add(item["order_id"])
-                        items.append(item)
-                pag = src.get("pagination", {}) if isinstance(src, dict) else {}
-                if not pag.get("has_more") or not pag.get("next_key"):
-                    break
-                next_key = str(pag["next_key"])
-            items.sort(key=lambda x: x["ts_us"], reverse=True)
-            return items
+            try:
+                for _ in range(max_pages):
+                    args = [
+                        "sim", "order", "history",
+                        "--account", self.sim_account_id,
+                        "--market", self.settings.moomoo_trd_market,
+                        "--page-size", str(page_size),
+                    ]
+                    if next_key:
+                        args += ["--next-key", next_key]
+                    src = self._run_moomoo_cli(args, timeout=30.0)
+                    for o in self._cli_order_entries(src):
+                        item = self._normalize_cli_order(o)
+                        if item["order_id"] not in seen:
+                            seen.add(item["order_id"])
+                            items.append(item)
+                    pag = src.get("pagination", {}) if isinstance(src, dict) else {}
+                    if not pag.get("has_more") or not pag.get("next_key"):
+                        break
+                    next_key = str(pag["next_key"])
+                items.sort(key=lambda x: x["ts_us"], reverse=True)
+                self._last_good_orders = items
+                return items
+            except Exception as exc:
+                logger.warning("Moomoo CLI order history error: %s", exc)
+                if items:
+                    items.sort(key=lambda x: x["ts_us"], reverse=True)
+                    return items
+                if self._last_good_orders is not None:
+                    return self._last_good_orders
+                return []
         return list(reversed(self._sim_orders))
 
     def get_orders(self) -> list[dict[str, Any]]:
